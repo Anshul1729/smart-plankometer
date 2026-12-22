@@ -54,12 +54,13 @@ h1 span{display:block;font-size:.42em;font-weight:600;letter-spacing:0;color:var
 .confirm{display:none;gap:8px;align-items:center;font-size:14px}.confirm.on{display:flex}
 .confirm button{min-height:44px;padding:0 12px;border-radius:12px;background:var(--panel)}
 .confirm .danger{color:var(--a)}
+.mini{display:block;margin-top:6px;min-height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--line);color:var(--b);font-size:14px;font-weight:600}
 </style>
 <section class="screen home on" id="home">
   <h1><span>Smart</span>Plankometer</h1>
   <p class="tag">No clock. Just you and the floor.</p>
   <div class="pb">
-    <div><small>Personal best</small><b id="pbVal">—</b></div>
+    <div><small>Personal best</small><b id="pbVal">—</b><button class="mini" id="sharePbBtn" hidden>Share my best</button></div>
     <div class="last"><small>Last hold</small><b id="lastVal">—</b></div>
   </div>
   <button class="go" id="startBtn" aria-label="Start plank">START</button>
@@ -146,10 +147,30 @@ h1 span{display:block;font-size:.42em;font-weight:600;letter-spacing:0;color:var
   <div><span class="delta" id="delta"></span></div>
   <p class="goal" id="goal"></p>
   <div class="acts">
+    <button class="sec" id="shareBtn">Share image</button>
     <button class="prim" id="doneBtn">Done</button>
     <button class="link" id="discardBtn">Discard this hold</button>
   </div>
 </section>
+
+<!-- SHARE SHEET (fallback when the phone's share menu isn't available) -->
+<style>
+.sec{min-height:64px;border-radius:22px;border:1.5px solid var(--b);color:var(--b);font:700 20px Sora,sans-serif}
+.result.isbest .sec{border-color:var(--c);color:var(--c)}
+.sheet{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px;background:rgba(5,6,9,.92);backdrop-filter:blur(6px)}
+.sheet.on{display:flex;animation:in .3s ease both}
+.sheet img{max-width:min(100%,420px);max-height:58dvh;border-radius:18px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+.sheet p{color:var(--mute);font-size:14px;margin:0;text-align:center}
+.sheet .row{display:flex;gap:10px;width:min(100%,420px)}
+.sheet .row>*{flex:1;display:flex;align-items:center;justify-content:center;min-height:54px;border-radius:16px;font-weight:600;text-decoration:none;color:var(--ink);background:var(--panel);border:1px solid var(--line)}
+.sheet .wa{background:#1fa855;border-color:#1fa855;color:#fff}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Share image">
+  <img id="sheetImg" alt="Your plank result card">
+  <p>Long-press the image to save or share it.</p>
+  <div class="row"><a id="saveLink" download="smart-plankometer.png">Save image</a><a id="waLink" class="wa" target="_blank" rel="noopener">WhatsApp text</a></div>
+  <button class="link" id="sheetClose">Close</button>
+</div>
 
 <script>
 {
@@ -174,7 +195,76 @@ function renderHome(){
   $('histList').innerHTML=list.length?list.map(h=>`<li><span>${fmtDate(h.t)}</span><b>${h.pb?'<i class="badge">PB</i>':''}${fmtTxt(h.d)}</b></li>`).join(''):'<li class="empty">No holds yet. Your first one sets the bar.</li>';
   $('clearBtn').style.display=list.length?'':'none';
   $('confirmBox').classList.remove('on');
+  $('sharePbBtn').hidden=!b;
+  if(b){const h=store.holds.find(x=>x.d===b);prepCard(pbOpts(h))}
 }
+const pbOpts=h=>({key:'pb'+h.t,d:h.d,isBest:true,label:'Personal best',color:'#0a0b0f',sub:fmtDay(h.t),
+  text:`My plank personal best: ${fmtTxt(h.d)} on Smart Plankometer. No clock, just me and the floor.`});
+const fmtDay=t=>new Date(t).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'});
+
+/* ---------- share card ---------- */
+const SITE='https://anshul1729.github.io/smart-plankometer/';
+let card=null,cardJob=null;
+const fontsReady=()=>{try{return Promise.all(['800 200px Sora','600 60px Sora','700 44px Inter','500 36px Inter'].map(f=>document.fonts.load(f))).catch(()=>{})}catch(e){return Promise.resolve()}};
+function rr(x,X,Y,w,h,r){x.beginPath();x.moveTo(X+r,Y);x.arcTo(X+w,Y,X+w,Y+h,r);x.arcTo(X+w,Y+h,X,Y+h,r);x.arcTo(X,Y+h,X,Y,r);x.arcTo(X,Y,X+w,Y,r);x.closePath()}
+async function makeCard(o){
+  await fontsReady();
+  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  const A=o.isBest?['#4fe3c1','#2bb8a0']:['#ffa45c','#ff5a4e'],cx=540,cy=640,R=310;
+  x.fillStyle='#0a0b0f';x.fillRect(0,0,W,H);
+  const g=x.createRadialGradient(cx,cy,40,cx,cy,660);g.addColorStop(0,A[1]+'59');g.addColorStop(1,'rgba(10,11,15,0)');x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.textAlign='center';
+  x.fillStyle='#ffa45c';x.font='600 44px Sora, sans-serif';x.fillText('Smart',cx,140);
+  x.fillStyle='#f3f1ee';x.font='800 92px Sora, sans-serif';x.fillText('Plankometer',cx,232);
+  // ring
+  x.lineWidth=24;x.strokeStyle='#232633';x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.stroke();
+  const lg=x.createLinearGradient(cx-R,cy-R,cx+R,cy+R);lg.addColorStop(0,A[0]);lg.addColorStop(1,A[1]);
+  x.save();x.shadowColor=A[0];x.shadowBlur=50;x.strokeStyle=lg;x.lineWidth=28;x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.stroke();x.restore();
+  // confetti around the ring, kept clear of the text
+  if(o.isBest){const cols=['#4fe3c1','#ffa45c','#ff5a4e','#f3f1ee'];let n=0,tries=0;
+    while(n<48&&tries++<600){const a=Math.random()*Math.PI*2,r=R+50+Math.random()*150,px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r;
+      if(py<290||py>990||px<30||px>W-30)continue;
+      x.save();x.translate(px,py);x.rotate(Math.random()*3);x.globalAlpha=.85;x.fillStyle=cols[n%4];x.fillRect(-7,-7,14,14);x.restore();n++}}
+  // time
+  const d=o.d,big=d<60?String(d<10?d.toFixed(1):Math.floor(d)):`${Math.floor(d/60)}:${String(Math.floor(d%60)).padStart(2,'0')}`,unit=d<60?'s':'';
+  let fs=220,bw,uw;
+  do{x.font=`800 ${fs}px Sora, sans-serif`;bw=x.measureText(big).width;x.font=`600 ${fs*.4}px Sora, sans-serif`;uw=unit?x.measureText(unit).width+10:0;fs-=10}while(bw+uw>500&&fs>80);
+  fs+=10;const sx=cx-(bw+uw)/2;x.textAlign='left';
+  x.fillStyle='#f3f1ee';x.font=`800 ${fs}px Sora, sans-serif`;x.fillText(big,sx,cy+fs*.3);
+  if(unit){x.fillStyle='#8b8f9c';x.font=`600 ${fs*.4}px Sora, sans-serif`;x.fillText(unit,sx+bw+10,cy+fs*.3)}
+  x.textAlign='center';x.fillStyle='#8b8f9c';x.font='500 38px Inter, sans-serif';x.fillText('plank hold',cx,cy+fs*.3+80);
+  // pill
+  x.font='700 44px Inter, sans-serif';const pw=x.measureText(o.label).width+84,py=1020;
+  rr(x,cx-pw/2,py,pw,92,46);
+  if(o.isBest){x.fillStyle=A[0];x.fill()}else{x.fillStyle='#14161d';x.fill();x.lineWidth=2;x.strokeStyle='#2c3040';x.stroke()}
+  x.fillStyle=o.color;x.fillText(o.label,cx,py+61);
+  x.fillStyle='#8b8f9c';x.font='500 36px Inter, sans-serif';x.fillText(o.sub,cx,1180);
+  x.fillStyle='#5d616d';x.font='500 32px Inter, sans-serif';x.fillText('No clock. Just me and the floor.',cx,1262);
+  x.font='500 28px Inter, sans-serif';x.fillText(SITE.replace(/^https:\/\/|\/$/g,''),cx,1306);
+  return new Promise(r=>cv.toBlob(r,'image/png'));
+}
+function prepCard(o){
+  if(card&&card.key===o.key)return Promise.resolve(card);
+  card=null;
+  const job=cardJob=makeCard(o).then(blob=>{if(job!==cardJob||!blob)return null;
+    card={key:o.key,blob,file:new File([blob],'smart-plankometer.png',{type:'image/png'}),text:o.text+' '+SITE};return card}).catch(()=>null);
+  return job;
+}
+async function shareCard(btn,o){
+  let c=card&&card.key===o.key?card:null;
+  if(!c){const t=btn.textContent;btn.textContent='Making image…';c=await prepCard(o);btn.textContent=t}
+  if(!c)return;
+  try{if(navigator.canShare&&navigator.canShare({files:[c.file]})){await navigator.share({files:[c.file],text:c.text});return}}
+  catch(e){if(e&&e.name==='AbortError')return}
+  openSheet(c);
+}
+function openSheet(c){
+  if(!c.url)c.url=URL.createObjectURL(c.blob);
+  $('sheetImg').src=c.url;$('saveLink').href=c.url;
+  $('waLink').href='https://wa.me/?text='+encodeURIComponent(c.text);
+  $('sheet').classList.add('on');
+}
+let resultOpts=null;
 
 /* ---------- wake lock ---------- */
 let lock=null;
@@ -250,6 +340,13 @@ function revealResult(d,isBest,first){
   const del=$('delta');
   if(prevLast){const x=Math.round(d-prevLast);del.textContent=(x>0?'+':x<0?'−':'±')+Math.abs(x)+'s vs last time';del.className='delta '+(x>0?'up':x<0?'down':'');del.style.display=''}
   else del.style.display='none';
+  const dx=prevLast?Math.round(d-prevLast):null,dStr=dx===null?'':(dx>0?'+':dx<0?'−':'±')+Math.abs(dx)+'s vs last time';
+  resultOpts={key:'r'+(pending?pending.t:Date.now()),d,isBest,
+    label:isBest?'New personal best':first?'First mark set':dStr||'Solid hold',
+    color:isBest?'#0a0b0f':dx>0?'#4fe3c1':dx<0?'#ffa45c':'#f3f1ee',
+    sub:isBest&&dStr?`${dStr} · ${fmtDay(Date.now())}`:fmtDay(Date.now()),
+    text:isBest?`New plank personal best: ${fmtTxt(d)} on Smart Plankometer. No clock, just me and the floor.`:`Just held a ${fmtTxt(d)} plank on Smart Plankometer. No clock, just me and the floor.`};
+  prepCard(resultOpts);
   $('goal').textContent=target?(d>=target?`Today's hidden target was ${Math.round(target)}s. You cleared it.`:`Today's hidden target was ${Math.round(target)}s.`):'';
   const b=$('burst');b.innerHTML='';
   if(isBest){buzz([80,60,80,60,200]);
@@ -267,6 +364,10 @@ $('doneBtn').addEventListener('click',()=>{pending=null;renderHome();show('home'
 $('discardBtn').addEventListener('click',()=>{if(pending){store.holds=store.holds.filter(h=>h!==pending);save();pending=null}renderHome();show('home')});
 $('clearBtn').addEventListener('click',()=>{$('clearBtn').style.display='none';$('confirmBox').classList.add('on')});
 $('noClear').addEventListener('click',renderHome);
+$('shareBtn').addEventListener('click',e=>{if(resultOpts)shareCard(e.currentTarget,resultOpts)});
+$('sharePbBtn').addEventListener('click',e=>{const b=best();if(b)shareCard(e.currentTarget,pbOpts(store.holds.find(x=>x.d===b)))});
+$('sheetClose').addEventListener('click',()=>$('sheet').classList.remove('on'));
+$('sheet').addEventListener('click',e=>{if(e.target.id==='sheet')$('sheet').classList.remove('on')});
 $('yesClear').addEventListener('click',()=>{store.holds=[];save();renderHome()});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&$('hold').classList.contains('on'))wake(true)});
 
