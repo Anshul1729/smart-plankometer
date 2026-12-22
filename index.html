@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Plankometer</title>
+<title>Smart Plankometer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -30,6 +30,7 @@ button:focus-visible{outline:2px solid var(--b);outline-offset:4px}
 <!-- HOME -->
 <style>
 h1{font:800 clamp(38px,11vw,52px)/1.05 Sora,sans-serif;letter-spacing:-.03em;margin:8px 0 4px;text-align:center}
+h1 span{display:block;font-size:.42em;font-weight:600;letter-spacing:0;color:var(--b);margin-bottom:2px}
 .tag{color:var(--mute);margin:0 0 28px;text-align:center}
 .pb{width:100%;display:flex;justify-content:space-between;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px 20px;margin-bottom:34px}
 .pb small{color:var(--mute);font-size:14px;display:block}
@@ -55,7 +56,7 @@ h1{font:800 clamp(38px,11vw,52px)/1.05 Sora,sans-serif;letter-spacing:-.03em;mar
 .confirm .danger{color:var(--a)}
 </style>
 <section class="screen home on" id="home">
-  <h1>Plankometer</h1>
+  <h1><span>Smart</span>Plankometer</h1>
   <p class="tag">No clock. Just you and the floor.</p>
   <div class="pb">
     <div><small>Personal best</small><b id="pbVal">—</b></div>
